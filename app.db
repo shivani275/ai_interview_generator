@@ -1,0 +1,58 @@
+import sqlite3
+import hashlib
+from typing import Dict, Optional
+
+DB_PATH = "app.db"   # database file in project root
+
+def get_conn():
+    return sqlite3.connect(DB_PATH, check_same_thread=False)
+
+def init_db():
+    conn = get_conn()
+    cur = conn.cursor()
+    # Create users table if not exists
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            email TEXT UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+        """
+    )
+    conn.commit()
+    conn.close()
+
+# Simple password hashing
+def _hash(password: str) -> str:
+    return hashlib.sha256(password.encode("utf-8")).hexdigest()
+
+def create_user(name: str, email: str, password: str) -> Dict:
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)",
+        (name.strip(), email.lower().strip(), _hash(password)),
+    )
+    conn.commit()
+    user_id = cur.lastrowid
+    conn.close()
+    return {"id": user_id, "name": name.strip(), "email": email.lower().strip()}
+
+def authenticate(email: str, password: str) -> Optional[Dict]:
+    conn = get_conn()
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT id, name, email, password_hash FROM users WHERE email = ?",
+        (email.lower().strip(),),
+    )
+    row = cur.fetchone()
+    conn.close()
+    if not row:
+        return None
+    uid, name, em, ph = row
+    if ph == _hash(password):
+        return {"id": uid, "name": name, "email": em}
+    return None
